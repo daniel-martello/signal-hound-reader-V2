@@ -1,0 +1,127 @@
+import ctypes as C
+import numpy as np
+import os, platform
+import requests
+from api import send_to_model
+
+print("Python arch:", platform.architecture())
+DLL = r"C:\Program Files\Signal Hound\signal_hound_sdk\device_apis\bb_series\lib\win\vs2019\x64\bb_api.dll"
+assert os.path.exists(DLL), f"No existe DLL en {DLL}"
+bb = C.WinDLL(DLL)
+
+# ----- Constantes (de bb_api.h) -----
+BB_SWEEPING = 0
+BB_RBW_SHAPE_FLATTOP = 1
+BB_NO_SPUR_REJECT = 0
+BB_MIN_AND_MAX = 0    # detector
+BB_AVERAGE = 1
+BB_LOG_SCALE = 0
+BB_POWER = 2
+
+# ----- Firmas para ctypes (crítico) -----
+bb.bbOpenDevice.argtypes = [C.POINTER(C.c_int)]
+bb.bbOpenDevice.restype  = C.c_int
+bb.bbCloseDevice.argtypes = [C.c_int]
+bb.bbCloseDevice.restype  = C.c_int
+bb.bbConfigureRefLevel.argtypes = [C.c_int, C.c_double]
+bb.bbConfigureCenterSpan.argtypes = [C.c_int, C.c_double, C.c_double]
+bb.bbConfigureSweepCoupling.argtypes = [C.c_int, C.c_double, C.c_double, C.c_double, C.c_uint, C.c_uint]
+bb.bbConfigureAcquisition.argtypes = [C.c_int, C.c_uint, C.c_uint]
+bb.bbConfigureProcUnits.argtypes = [C.c_int, C.c_uint]
+bb.bbInitiate.argtypes = [C.c_int, C.c_uint, C.c_uint]
+bb.bbAbort.argtypes = [C.c_int]
+bb.bbQueryTraceInfo.argtypes = [C.c_int, C.POINTER(C.c_uint), C.POINTER(C.c_double), C.POINTER(C.c_double)]
+bb.bbQueryTraceInfo.restype  = C.c_int
+bb.bbFetchTrace_32f = getattr(bb, "bbFetchTrace_32f")
+bb.bbFetchTrace_32f.argtypes = [C.c_int, C.c_int, C.POINTER(C.c_float), C.POINTER(C.c_float)]
+bb.bbFetchTrace_32f.restype = C.c_int
+
+
+
+def open_device():
+    handle = C.c_int(0)
+    st = bb.bbOpenDevice(C.byref(handle))
+    if st != 0:
+        raise RuntimeError(f"bbOpenDevice status {st}")
+    return handle
+
+def close_device(handle):
+    bb.bbAbort(handle.value)
+    bb.bbCloseDevice(handle.value)
+    print("Cerrado ✅")
+
+def set_configuration(handle, mode = "FM", center = 87.5e6):
+    if mode == "FM":
+        center = C.c_double(center)  # Ejemplo: emisora FM en 98.3 MHz
+        span = C.c_double(500e3)  # 500 kHz (cada canal FM = 200 kHz)
+        ref_dbm = C.c_double(-30.0)
+        rbw = C.c_double(2.0e3)
+        vbw = C.c_double(2.0e3)
+        sweep_time = C.c_double(0.01)
+
+    elif mode == "SMA":
+        center = C.c_double(125.3e6)  # Ejemplo: canal aeronáutico 125.3 MHz
+        span = C.c_double(20e3)  # 20 kHz de ancho
+        ref_dbm = C.c_double(-40.0)
+        rbw = C.c_double(0.050e3)  # más fino para canales angostos
+        vbw = C.c_double(0.050e3)
+        sweep_time = C.c_double(0.05)  # más integración para señales débiles
+
+    else:
+        raise ValueError("Modo no soportado. Usa 'FM' o 'SMA'.")
+
+    bb.bbConfigureRefLevel(handle.value, ref_dbm)
+    bb.bbConfigureCenterSpan(handle.value, center, span)
+    bb.bbConfigureSweepCoupling(handle.value, rbw, vbw, sweep_time,
+                                    C.c_uint(BB_RBW_SHAPE_FLATTOP),
+                                    C.c_uint(BB_NO_SPUR_REJECT))
+    # Detector + escala log
+    bb.bbConfigureAcquisition(handle.value, C.c_uint(BB_MIN_AND_MAX), C.c_uint(BB_LOG_SCALE))
+        # Unidades de potencia
+    bb.bbConfigureProcUnits(handle.value, C.c_uint(BB_POWER))
+
+        # ----- Iniciar -----
+    st = bb.bbInitiate(handle.value, C.c_uint(BB_SWEEPING), C.c_uint(0))
+    if st != 0:
+        raise RuntimeError(f"bbInitiate status {st}")
+    return mode
+
+        # ----- Consultar info del trazo -----
+def capture_sweep(handle):
+    trace_len = C.c_uint(0)
+    bin_size = C.c_double(0)
+    start_freq = C.c_double(0)
+    st = bb.bbQueryTraceInfo(handle.value, C.byref(trace_len), C.byref(bin_size), C.byref(start_freq))
+    if st != 0:
+        raise RuntimeError(f"bbQueryTraceInfo status {st}")
+
+    N = trace_len.value
+    print(f"Trace: N={N}, start={start_freq.value:.2f} Hz, bin={bin_size.value:.3f} Hz")
+
+        # ----- Buffers -----
+    trace_min = (C.c_float * N)()
+    trace_max = (C.c_float * N)()
+
+    # ----- Capturar (bloqueante) -----
+    st = bb.bbFetchTrace_32f(handle.value, N, trace_min, trace_max)
+    if st != 0:
+        raise RuntimeError(f"bbFetchTrace_32f status {st}")
+
+        # Usamos el MAX (picos) para ver señales de FM más fácil
+    pwr = np.frombuffer(trace_max, dtype=np.float32, count=N)
+
+    # Eje de frecuencias
+    freqs = start_freq.value + bin_size.value * np.arange(N, dtype=np.float64)
+    freqs_int = np.round(freqs).astype(int)
+    return freqs_int, pwr
+
+
+
+
+def save_to_txt(mode, freqs_int, pwr):
+    fname = f"sweep_{mode}.txt"
+    np.savetxt(fname, np.column_stack((freqs_int, pwr)),
+               header="Frecuencia\tNivel", fmt="%d\t%.6f")
+    print(f"Datos guardados en {fname} ✅")
+
+
