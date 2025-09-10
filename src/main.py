@@ -2,7 +2,7 @@ import time
 import argparse
 from datetime import datetime, timezone
 from IO_reader import open_device,close_device,set_configuration,capture_sweep
-from utils.txt import  save_to_txt
+from src.utils.txt import  save_to_txt
 from api import send_to_model
 
 def main():

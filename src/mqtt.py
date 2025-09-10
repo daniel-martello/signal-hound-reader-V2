@@ -4,7 +4,7 @@ import paho.mqtt.client as mqtt
 from datetime import datetime, timezone
 from paho.mqtt.enums import CallbackAPIVersion
 from IO_reader import open_device, close_device, set_configuration, capture_sweep
-from utils.txt import save_to_txt
+from src.utils.txt import save_to_txt
 
 BROKER = "localhost"  # o IP local si probás
 PORT = 1883
