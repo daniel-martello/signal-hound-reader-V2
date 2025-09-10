@@ -14,6 +14,6 @@ def send_to_model(mode,freqs,powers,timestamp):
         "powers": powers_py,
         "timestamp": timestamp.isoformat()
     }
-    resp = requests.post("http://127.0.0.1:8000/predict", json=data)
+    resp = requests.post("http://127.0.0.1:8080/predict", json=data)
     resp.raise_for_status()  # si hay 4xx/5xx levanta excepción legible
     return resp.json()
