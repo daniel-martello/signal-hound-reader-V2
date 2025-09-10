@@ -1,8 +1,6 @@
 import ctypes as C
 import numpy as np
 import os, platform
-import requests
-from api import send_to_model
 
 print("Python arch:", platform.architecture())
 DLL = r"C:\Program Files\Signal Hound\signal_hound_sdk\device_apis\bb_series\lib\win\vs2019\x64\bb_api.dll"
@@ -50,7 +48,7 @@ def close_device(handle):
     bb.bbCloseDevice(handle.value)
     print("Cerrado ✅")
 
-def set_configuration(handle, mode = "FM", center = 87.5e6):
+def set_configuration(handle, mode = "FM", center = 98.5e6):
     if mode == "FM":
         center = C.c_double(center)  # Ejemplo: emisora FM en 98.3 MHz
         span = C.c_double(500e3)  # 500 kHz (cada canal FM = 200 kHz)
@@ -115,13 +113,5 @@ def capture_sweep(handle):
     freqs_int = np.round(freqs).astype(int)
     return freqs_int, pwr
 
-
-
-
-def save_to_txt(mode, freqs_int, pwr):
-    fname = f"sweep_{mode}.txt"
-    np.savetxt(fname, np.column_stack((freqs_int, pwr)),
-               header="Frecuencia\tNivel", fmt="%d\t%.6f")
-    print(f"Datos guardados en {fname} ✅")
 
 
