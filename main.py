@@ -2,6 +2,7 @@ import time
 import argparse
 from datetime import datetime, timezone
 from IO_reader import open_device,close_device,set_configuration,capture_sweep
+from utils.txt import  save_to_txt
 from api import send_to_model
 
 def main():
@@ -32,7 +33,7 @@ def main():
                     print("Error enviando al modelo:", e)
 
                 # Guardar respaldo en TXT
-                #save_to_txt(mode, freqs, powers)
+                save_to_txt(mode, freqs, powers)
 
             print(f"Esperando {args.interval} segundos antes del próximo ciclo...")
             time.sleep(args.interval)
