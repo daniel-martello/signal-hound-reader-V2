@@ -1,4 +1,6 @@
 import ctypes as C
+import time
+
 import numpy as np
 import os, platform
 
@@ -48,19 +50,20 @@ def close_device(handle):
     bb.bbCloseDevice(handle.value)
     print("Cerrado ✅")
 
-def set_configuration(handle, mode = "FM", center = 98.5e6):
+
+def set_configuration(handle, mode = "FM", referenceLevel = -30.0 ,center = 98.5e6):
     if mode == "FM":
         center = C.c_double(center)  # Ejemplo: emisora FM en 98.3 MHz
         span = C.c_double(500e3)  # 500 kHz (cada canal FM = 200 kHz)
-        ref_dbm = C.c_double(-30.0)
+        ref_dbm = C.c_double(referenceLevel)
         rbw = C.c_double(2.0e3)
         vbw = C.c_double(2.0e3)
         sweep_time = C.c_double(0.01)
 
     elif mode == "SMA":
-        center = C.c_double(125.3e6)  # Ejemplo: canal aeronáutico 125.3 MHz
+        center = C.c_double(center)  # Ejemplo: canal aeronáutico 125.3 MHz
         span = C.c_double(20e3)  # 20 kHz de ancho
-        ref_dbm = C.c_double(-40.0)
+        ref_dbm = C.c_double(referenceLevel)
         rbw = C.c_double(0.050e3)  # más fino para canales angostos
         vbw = C.c_double(0.050e3)
         sweep_time = C.c_double(0.05)  # más integración para señales débiles
@@ -113,5 +116,20 @@ def capture_sweep(handle):
     freqs_int = np.round(freqs).astype(int)
     return freqs_int, pwr
 
+
+def wait_for_sweep_complete(handle, timeout=1.0):
+    """Espera a que el sweep se complete"""
+    elapsed = 0
+    interval = 0.01  # 10 ms
+    while elapsed < timeout:
+        trace_len = C.c_uint(0)
+        bin_size = C.c_double(0)
+        start_freq = C.c_double(0)
+        st = bb.bbQueryTraceInfo(handle.value, C.byref(trace_len), C.byref(bin_size), C.byref(start_freq))
+        if st == 0 and trace_len.value > 0:
+            return  # sweep listo
+        time.sleep(interval)
+        elapsed += interval
+    raise RuntimeError("Timeout waiting for sweep to complete")
 
 
