@@ -1,11 +1,22 @@
 import ctypes as C
 import time
-
+import sys
 import numpy as np
 import os, platform
 
+def resource_path(relative_path):
+    """ Devuelve la ruta absoluta al recurso, compatible con PyInstaller """
+    try:
+        # Folder temporal de PyInstaller
+        base_path = sys._MEIPASS
+    except AttributeError:
+        base_path = os.path.abspath(".")
+
+    return os.path.join(base_path, relative_path)
+
+
 print("Python arch:", platform.architecture())
-DLL = r"C:\Program Files\Signal Hound\signal_hound_sdk\device_apis\bb_series\lib\win\vs2019\x64\bb_api.dll"
+DLL = resource_path("resources/bb_api.dll")
 assert os.path.exists(DLL), f"No existe DLL en {DLL}"
 bb = C.WinDLL(DLL)
 
