@@ -2,20 +2,21 @@ import json
 import time
 import threading
 import paho.mqtt.client as mqtt
+import os
+from dotenv import load_dotenv
 from datetime import datetime, timezone
 from paho.mqtt.enums import CallbackAPIVersion
 from IO_reader import open_device, close_device, set_configuration, capture_sweep, wait_for_sweep_complete
-from src.utils.txt import save_to_txt
 from dtos.data_mapper import map_payload_to_config
 
-BROKER = "localhost"
-PORT = 1883
-CLIENT_ID = "dispositivo123"
+load_dotenv()
+CLIENT_ID = os.getenv("CLIENT_ID")
 
 config = {
     "interval": 30,
     "mode": "SMA",
-    "referenceLevel": -40.0
+    "referenceLevel": -40.0,
+    "centers": []
 }
 config_lock = threading.Lock()
 
@@ -31,21 +32,16 @@ def sweeper():
                 mode = config["mode"]
                 interval = config["interval"]
                 referenceLevel = config["referenceLevel"]
+                centers = config.get("centers", [])
 
-            if mode == "FM":
-                centers = [88.1e6, 92.1e6, 96.1e6, 100.1e6, 104.1e6, 108.1e6]
-            elif mode == "SMA":
-                centers = [118.3e6, 125.3e6, 132.3e6, 137.3e6]
-            else:
-                centers = []
-
+            print(centers)
             for center in centers:
+                print("center", center)
                 if not running:
                     break
                 set_configuration(handle, mode, referenceLevel, center)
                 wait_for_sweep_complete(handle)
                 freqs, powers = capture_sweep(handle)
-                save_to_txt(mode, freqs, powers)
                 data = {
                     "mode": mode,
                     "freqs": freqs.tolist(),
@@ -100,8 +96,10 @@ client = mqtt.Client(
     userdata=None,
     callback_api_version=CallbackAPIVersion.VERSION2
 )
+client.username_pw_set(os.getenv("CLIENT_USERNAME"), os.getenv("CLIENT_PASSWORD"))
+client.tls_set()
 client.on_message = on_message
-client.connect(BROKER, PORT)
+client.connect(os.getenv("BROKER_HOST"), int(os.getenv("BROKER_PORT", 8883)))
 
 client.subscribe(f"antenna/config")
 client.subscribe("antenna/control")
