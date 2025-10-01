@@ -3,6 +3,7 @@ import time
 import threading
 import paho.mqtt.client as mqtt
 import os
+import uuid
 from dotenv import load_dotenv
 from datetime import datetime, timezone
 from paho.mqtt.enums import CallbackAPIVersion
@@ -10,7 +11,7 @@ from IO_reader import open_device, close_device, set_configuration, capture_swee
 from dtos.data_mapper import map_payload_to_config
 
 load_dotenv()
-CLIENT_ID = os.getenv("CLIENT_ID")
+CLIENT_ID = f"{uuid.uuid4().hex[:6]}_{os.getenv("CLIENT_ID")}"
 
 config = {
     "interval": 30,
@@ -65,7 +66,12 @@ def on_message(client, userdata, msg):
         if payload["action"] == "start" and not running:
             print(">> START recibido")
             if handle is None:
-                handle = open_device()
+                try:
+                    handle = open_device()
+                except Exception as e:
+                    print(f"Error:El dispositivo no se encuentra conectado: {e}")
+                    handle = None
+                    return
             running = True
             sweep_thread = threading.Thread(target=sweeper)
             sweep_thread.start()

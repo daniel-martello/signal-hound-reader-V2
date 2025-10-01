@@ -3,6 +3,7 @@ import time
 import sys
 import numpy as np
 import os, platform
+from dotenv import load_dotenv
 
 def resource_path(relative_path):
     """ Devuelve la ruta absoluta al recurso, compatible con PyInstaller """
@@ -14,7 +15,7 @@ def resource_path(relative_path):
 
     return os.path.join(base_path, relative_path)
 
-
+load_dotenv(resource_path(".env"))
 print("Python arch:", platform.architecture())
 DLL = resource_path("resources/bb_api.dll")
 assert os.path.exists(DLL), f"No existe DLL en {DLL}"
@@ -77,7 +78,7 @@ def set_configuration(handle, mode = "FM", referenceLevel = -30.0 ,center = 98.5
         ref_dbm = C.c_double(referenceLevel)
         rbw = C.c_double(0.050e3)  # más fino para canales angostos
         vbw = C.c_double(0.050e3)
-        sweep_time = C.c_double(0.05)  # más integración para señales débiles
+        sweep_time = C.c_double(0.1)  # más integración para señales débiles
 
     else:
         raise ValueError("Modo no soportado. Usa 'FM' o 'SMA'.")
