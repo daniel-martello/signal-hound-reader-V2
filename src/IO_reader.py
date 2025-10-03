@@ -100,7 +100,7 @@ def set_configuration(handle, mode = "FM", referenceLevel = -30.0 ,center = 98.5
     return mode
 
         # ----- Consultar info del trazo -----
-def capture_sweep(handle):
+def capture_sweep(handle,max_retries=100, delay=0.01):
     trace_len = C.c_uint(0)
     bin_size = C.c_double(0)
     start_freq = C.c_double(0)
@@ -116,32 +116,19 @@ def capture_sweep(handle):
     trace_max = (C.c_float * N)()
 
     # ----- Capturar (bloqueante) -----
-    st = bb.bbFetchTrace_32f(handle.value, N, trace_min, trace_max)
-    if st != 0:
-        raise RuntimeError(f"bbFetchTrace_32f status {st}")
+    for attempt in range(max_retries):
+        st = bb.bbFetchTrace_32f(handle.value, N, trace_min, trace_max)
+        if st == 0:
+            # Datos válidos
+            powers = np.frombuffer(trace_max, dtype=np.float32, count=N)
+            freqs = start_freq.value + bin_size.value * np.arange(N, dtype=np.float64)
+            freqs_int = np.round(freqs).astype(int)
+            return freqs_int, powers
+        elif st == 2:
+            # Datos no listos, esperar
+            time.sleep(delay)
+        else:
+            raise RuntimeError(f"bbFetchTrace_32f status {st}")
 
-        # Usamos el MAX (picos) para ver señales de FM más fácil
-    pwr = np.frombuffer(trace_max, dtype=np.float32, count=N)
-
-    # Eje de frecuencias
-    freqs = start_freq.value + bin_size.value * np.arange(N, dtype=np.float64)
-    freqs_int = np.round(freqs).astype(int)
-    return freqs_int, pwr
-
-
-def wait_for_sweep_complete(handle, timeout=1.0):
-    """Espera a que el sweep se complete"""
-    elapsed = 0
-    interval = 0.01  # 10 ms
-    while elapsed < timeout:
-        trace_len = C.c_uint(0)
-        bin_size = C.c_double(0)
-        start_freq = C.c_double(0)
-        st = bb.bbQueryTraceInfo(handle.value, C.byref(trace_len), C.byref(bin_size), C.byref(start_freq))
-        if st == 0 and trace_len.value > 0:
-            return  # sweep listo
-        time.sleep(interval)
-        elapsed += interval
-    raise RuntimeError("Timeout waiting for sweep to complete")
 
 

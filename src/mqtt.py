@@ -7,7 +7,7 @@ import uuid
 from dotenv import load_dotenv
 from datetime import datetime, timezone
 from paho.mqtt.enums import CallbackAPIVersion
-from IO_reader import open_device, close_device, set_configuration, capture_sweep, wait_for_sweep_complete
+from IO_reader import open_device, close_device, set_configuration, capture_sweep
 from dtos.data_mapper import map_payload_to_config
 
 load_dotenv()
@@ -40,18 +40,22 @@ def sweeper():
                 print("center", center)
                 if not running:
                     break
-                set_configuration(handle, mode, referenceLevel, center)
-                wait_for_sweep_complete(handle)
-                freqs, powers = capture_sweep(handle)
-                data = {
-                    "mode": mode,
-                    "freqs": freqs.tolist(),
-                    "powers": powers.tolist(),
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                    "center": int(center/1e6),
-                }
-                client.publish(f"enacom/{CLIENT_ID}/spectrum", json.dumps(data))
-                print(f"[{mode}] publicado {len(freqs)} puntos @ {center/1e6:.1f} MHz")
+                if handle is None or not hasattr(handle, "value"):
+                    raise RuntimeError("Handle inválido: dispositivo no abierto")
+                try:
+                    set_configuration(handle, mode, referenceLevel, center)
+                    freqs, powers = capture_sweep(handle)
+                    data = {
+                        "mode": mode,
+                        "freqs": freqs.tolist(),
+                        "powers": powers.tolist(),
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "center": center/1e6,
+                    }
+                    client.publish(f"enacom/{CLIENT_ID}/spectrum", json.dumps(data))
+                    print(f"[{mode}] publicado {len(freqs)} puntos @ {center/1e6:.1f} MHz")
+                except Exception as e:
+                    print(f"Error capturando sweep en center {center / 1e6:.1f} MHz: {e}")
 
             time.sleep(interval)
     except Exception as e:
@@ -73,7 +77,7 @@ def on_message(client, userdata, msg):
                     handle = None
                     return
             running = True
-            sweep_thread = threading.Thread(target=sweeper)
+            sweep_thread = threading.Thread(target=sweeper, daemon=True)
             sweep_thread.start()
         elif payload["action"] == "stop" and running:
             print(">> STOP recibido")
@@ -89,7 +93,11 @@ def on_message(client, userdata, msg):
 
 import atexit
 def cleanup():
-    global handle
+    global handle,running, sweep_thread
+    running = False
+    if sweep_thread:
+        sweep_thread.join()
+        sweep_thread = None
     if handle:
         close_device(handle)
         handle = None
