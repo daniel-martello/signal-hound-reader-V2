@@ -11,7 +11,13 @@ from IO_reader import open_device, close_device, set_configuration, capture_swee
 from dtos.data_mapper import map_payload_to_config
 
 load_dotenv()
-CLIENT_ID = f"{uuid.uuid4().hex[:6]}_{os.getenv("CLIENT_ID")}"
+
+SENSOR_NAME = input("Ingrese el nombre del sensor: ").strip()
+if not SENSOR_NAME:
+    SENSOR_NAME = "Sensor_Sin_Nombre"
+
+
+CLIENT_ID = f"{uuid.uuid4().hex[:6]}"
 
 config = {
     "interval": 30,
@@ -67,6 +73,13 @@ def on_message(client, userdata, msg):
     print(f"Mensaje recibido en {msg.topic}: {payload}")
 
     if "action" in payload:
+        if payload["action"] == "request_info":
+            client.publish(f"enacom/{CLIENT_ID}/status", json.dumps({
+                "status": "connected",
+                "id": f"{CLIENT_ID}",
+                "name": f"{SENSOR_NAME}_{CLIENT_ID}"
+            }), qos=1, retain=False)
+            print(f"[{CLIENT_ID}] 🟢 Status ONLINE publicado")
         if payload["action"] == "start" and not running:
             print(">> START recibido")
             if handle is None:
@@ -101,6 +114,15 @@ def cleanup():
     if handle:
         close_device(handle)
         handle = None
+    try:
+        client.publish(f"enacom/{CLIENT_ID}/status", json.dumps({
+            "status": "disconnected",
+            "id": f"{CLIENT_ID}",
+            "name": f"{SENSOR_NAME}_{CLIENT_ID}"
+        }), qos=1, retain=False)
+        print(f"[{CLIENT_ID}] 🔴 Status OFFLINE publicado")
+    except Exception as e:
+        print("Error enviando status offline:", e)
 atexit.register(cleanup)
 
 client = mqtt.Client(
@@ -112,9 +134,30 @@ client = mqtt.Client(
 )
 client.username_pw_set(os.getenv("CLIENT_USERNAME"), os.getenv("CLIENT_PASSWORD"))
 client.tls_set()
+
+client.will_set(
+    f"enacom/{CLIENT_ID}/status",
+    json.dumps({
+        "status": "disconnected",
+        "id": f"{CLIENT_ID}",
+        "name": f"{SENSOR_NAME}_{CLIENT_ID}"
+    }),
+    qos=1,
+    retain=False
+)
+
 client.on_message = on_message
 client.connect(os.getenv("BROKER_HOST"), int(os.getenv("BROKER_PORT", 8883)))
 
-client.subscribe(f"antenna/config")
-client.subscribe("antenna/control")
+client.publish(f"enacom/{CLIENT_ID}/status", json.dumps({
+    "status": "connected",
+    "id": f"{CLIENT_ID}",
+    "name": f"{SENSOR_NAME}_{CLIENT_ID}"
+}), qos=1, retain=False)
+print(f"[{CLIENT_ID}] 🟢 Status ONLINE publicado")
+
+
+client.subscribe(f"enacom/{CLIENT_ID}/config")
+client.subscribe(f"enacom/{CLIENT_ID}/control")
+client.subscribe(f"enacom/control")
 client.loop_forever()
