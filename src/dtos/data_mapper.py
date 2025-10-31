@@ -13,13 +13,13 @@ def map_payload_to_config(payload: dict) -> dict:
 
     if "selectedCenters" in payload:
         centers_hz = []
-        for c in payload["selectedCenters"]:
+        for c,nt in payload["selectedCenters"]:
             try:
                 # ejemplo: "88 MHz" -> ["88", "MHz"]
                 value, unit = c.split()
                 value = float(value)
                 value *= 1e6
-                centers_hz.append(value)
+                centers_hz.append((value,nt))
             except Exception as e:
                 print(f"Error parseando center {c}: {e}")
         mapped["centers"] = centers_hz

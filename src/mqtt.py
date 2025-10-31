@@ -42,7 +42,7 @@ def sweeper():
                 centers = config.get("centers", [])
 
             print(centers)
-            for center in centers:
+            for center,noise_threshold in centers:
                 print("center", center)
                 if not running:
                     break
@@ -57,6 +57,7 @@ def sweeper():
                         "powers": powers.tolist(),
                         "timestamp": datetime.now(timezone.utc).isoformat(),
                         "center": center/1e6,
+                        "noise_threshold": noise_threshold
                     }
                     client.publish(f"enacom/{CLIENT_ID}/spectrum", json.dumps(data))
                     print(f"[{mode}] publicado {len(freqs)} puntos @ {center/1e6:.1f} MHz")
