@@ -80,6 +80,14 @@ def set_configuration(handle, mode = "FM", referenceLevel = -30.0 ,center = 98.5
         vbw = C.c_double(0.050e3)
         sweep_time = C.c_double(0.1)  # más integración para señales débiles
 
+    elif mode == "FM_250_KHz":
+        center = C.c_double(center)  # Ejemplo: emisora FM en 98.3 MHz
+        span = C.c_double(250e3)  # 500 kHz (cada canal FM = 200 kHz)
+        ref_dbm = C.c_double(referenceLevel)
+        rbw = C.c_double(1.0e3)
+        vbw = C.c_double(1.0e3)
+        sweep_time = C.c_double(0.01)
+
     else:
         raise ValueError("Modo no soportado. Usa 'FM' o 'SMA'.")
 
@@ -132,3 +140,26 @@ def capture_sweep(handle,max_retries=100, delay=0.01):
 
 
 
+def capture_avg_sweep(handle, integration_time=3.0, delay=0.05):
+    """
+    Captura varias trazas durante integration_time segundos
+    y aplica el modo de integración: average, max, o min.
+    """
+    start_time = time.time()
+    all_powers = []
+    freqs = None
+
+    while time.time() - start_time < integration_time:
+        try:
+            freqs, powers = capture_sweep(handle)
+            all_powers.append(powers)
+        except RuntimeError as e:
+            print("Error en sweep:", e)
+        time.sleep(delay)
+
+    if not all_powers:
+        raise RuntimeError("No se pudieron capturar sweeps válidos")
+
+    all_powers = np.vstack(all_powers)
+    combined = np.mean(all_powers, axis=0)
+    return freqs, combined

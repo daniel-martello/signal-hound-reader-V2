@@ -7,7 +7,7 @@ import uuid
 from dotenv import load_dotenv
 from datetime import datetime, timezone
 from paho.mqtt.enums import CallbackAPIVersion
-from IO_reader import open_device, close_device, set_configuration, capture_sweep
+from IO_reader import open_device, close_device, set_configuration, capture_sweep, capture_avg_sweep
 from dtos.data_mapper import map_payload_to_config
 
 load_dotenv()
@@ -50,7 +50,10 @@ def sweeper():
                     raise RuntimeError("Handle inválido: dispositivo no abierto")
                 try:
                     set_configuration(handle, mode, referenceLevel, center)
-                    freqs, powers = capture_sweep(handle)
+                    if mode == "FM_250_KHz":
+                        freqs, powers = capture_avg_sweep(handle)
+                    else:
+                        freqs, powers = capture_sweep(handle)
                     data = {
                         "mode": mode,
                         "freqs": freqs.tolist(),
